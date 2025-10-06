@@ -1,0 +1,53 @@
+name: hec_mobile
+description: "HEC Mobile - Flutter App terhubung ke Odoo API"
+publish_to: 'none'
+
+# Versi aplikasi (1.0.0+1)
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # ===== UI & Icons =====
+  cupertino_icons: ^1.0.8   # icon gaya iOS
+  google_fonts: ^6.2.1      # font bebas dari Google Fonts
+
+  # ===== Networking / API =====
+  http: ^1.2.2             # http client sederhana
+  dio: ^5.4.3+1             # http client lebih powerfull (retry, interceptor, dll)
+
+  # ===== State Management =====
+  provider: ^6.1.2          # state management sederhana
+
+  # ===== Storage =====
+  shared_preferences: ^2.2.2 # simpan data ringan (misal token login)
+
+  # ===== Utils =====
+  intl: ^0.19.0             # format tanggal, angka, currency
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+
+  # Asset files (gambar, json, dll)
+  assets:
+    - assets/images/
+    - assets/icons/
+    - assets/json/
+
+  # Custom fonts (opsional, kalau mau pakai font manual)
+  # fonts:
+  #   - family: MyFont
+  #     fonts:
+  #       - asset: fonts/MyFont-Regular.ttf
+  #       - asset: fonts/MyFont-Bold.ttf
+  #         weight: 700
