@@ -22,7 +22,8 @@ dependencies:
 
   # ===== State Management =====
   provider: ^6.1.2          # state management sederhana
-
+  image_picker: ^1.1.2
+  permission_handler: ^11.3.0
   # ===== Storage =====
   shared_preferences: ^2.2.2 # simpan data ringan (misal token login)
 

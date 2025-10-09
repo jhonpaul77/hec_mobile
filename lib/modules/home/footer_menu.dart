@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FooterMenu extends StatefulWidget {
@@ -17,6 +20,7 @@ class FooterMenu extends StatefulWidget {
 
 class _FooterMenuState extends State<FooterMenu> {
   bool isCheckedIn = false;
+  bool isLoading = false;
 
   @override
   void initState() {
@@ -32,118 +36,189 @@ class _FooterMenuState extends State<FooterMenu> {
   }
 
   Future<void> _toggleCheckIn() async {
+    if (isLoading) return;
+
     final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      isCheckedIn = !isCheckedIn;
-    });
-    await prefs.setBool('isCheckedIn', isCheckedIn);
+    setState(() => isLoading = true);
 
-    // 🔹 tampilkan notifikasi sukses
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isCheckedIn
-                ? '✅ You have checked in successfully.'
-                : '🚪 You have checked out successfully.',
-          ),
-          backgroundColor: isCheckedIn
-              ? Theme.of(context).colorScheme.primary
-              : Colors.red,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    try {
+      if (!isCheckedIn) {
+        await _sendCheckInRequest();
+        await prefs.setBool('isCheckedIn', true);
+        setState(() => isCheckedIn = true);
+        _showSnack("✅ Checked in successfully!", Colors.green);
+      } else {
+        await _sendCheckOutRequest();
+        await prefs.setBool('isCheckedIn', false);
+        setState(() => isCheckedIn = false);
+        _showSnack("🚪 Checked out successfully!", Colors.red);
+      }
+    } catch (e) {
+      _showSnack("❌ Failed: $e", Colors.red);
+    } finally {
+      setState(() => isLoading = false);
     }
+  }
 
-    // 🔹 di sini kamu bisa panggil API Odoo untuk absensi
-    // if (isCheckedIn) => AttendanceService().checkIn()
-    // else => AttendanceService().checkOut()
+  Future<void> _sendCheckInRequest() async {
+    final url = Uri.parse("http://192.168.88.35:8050/send_request?model=hr.attendance");
+
+    final now = DateTime.now();
+    final formattedTime = DateFormat("yyyy-MM-dd HH:mm:ss").format(now);
+
+    final Map<String, dynamic> body = {
+      "fields": ["check_in", "in_latitude", "in_longitude", "in_city"],
+      "values": {
+        "check_in": formattedTime,
+        "in_latitude": "143534534",
+        "in_longitude": "134534534",
+        "in_city": "Papua",
+      }
+    };
+
+    final response = await http.post(
+      url,
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception("Server error: ${response.statusCode}");
+    }
+  }
+
+  Future<void> _sendCheckOutRequest() async {
+    final url = Uri.parse("http://192.168.88.35:8050/send_request?model=hr.attendance");
+
+    final now = DateTime.now();
+    final formattedTime = DateFormat("yyyy-MM-dd HH:mm:ss").format(now);
+
+    final Map<String, dynamic> body = {
+      "fields": ["check_out", "out_latitude", "out_longitude", "out_city"],
+      "values": {
+        "check_out": formattedTime,
+        "out_latitude": "143534534",
+        "out_longitude": "134534534",
+        "out_city": "Papua",
+      }
+    };
+
+    final response = await http.post(
+      url,
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception("Server error: ${response.statusCode}");
+    }
+  }
+
+  void _showSnack(String message, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final themeColor = Theme.of(context).colorScheme.primary;
 
-    return Stack(
-      alignment: Alignment.bottomCenter,
-      children: [
-        // 🔹 Footer utama
-        Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          child: Stack(
-            alignment: Alignment.topCenter,
-            clipBehavior: Clip.none,
-            children: [
-              BottomNavigationBar(
-                type: BottomNavigationBarType.fixed,
-                currentIndex: widget.currentIndex,
-                selectedItemColor: themeColor,
-                unselectedItemColor: Colors.grey,
-                showUnselectedLabels: true,
-                onTap: (index) {
-                  if (index != 2) {
-                    widget.onTap(index);
-                  }
-                },
-                items: const [
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.home),
-                    label: "Home",
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.account_balance_wallet),
-                    label: "Pockets",
-                  ),
-                  BottomNavigationBarItem(
-                    icon: SizedBox.shrink(), // placeholder tengah
-                    label: "",
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.credit_card),
-                    label: "Cards",
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.more_horiz),
-                    label: "More",
-                  ),
-                ],
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 6,
+            offset: Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Stack(
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          // Bottom nav bar normal
+          BottomNavigationBar(
+            type: BottomNavigationBarType.fixed,
+            currentIndex: widget.currentIndex,
+            selectedItemColor: themeColor,
+            unselectedItemColor: Colors.grey,
+            showUnselectedLabels: true,
+            onTap: (index) {
+              if (index != 2) {
+                widget.onTap(index);
+              }
+            },
+            items: const [
+              BottomNavigationBarItem(
+                icon: Icon(Icons.home),
+                label: "Home",
               ),
-
-              // 🔹 Tombol Check In / Check Out (nongol setengah)
-              Positioned(
-                top: -30,
-                child: GestureDetector(
-                  onTap: _toggleCheckIn,
-                  child: Container(
-                    height: 70,
-                    width: 70,
-                    decoration: BoxDecoration(
-                      color: isCheckedIn ? Colors.red : themeColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: (isCheckedIn ? Colors.red : themeColor)
-                              .withOpacity(0.4),
-                          blurRadius: 10,
-                          spreadRadius: 3,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      isCheckedIn ? Icons.logout : Icons.login,
-                      color: Colors.white,
-                      size: 32,
-                    ),
-                  ),
-                ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.account_balance_wallet),
+                label: "Pockets",
+              ),
+              BottomNavigationBarItem(
+                icon: SizedBox.shrink(),
+                label: "",
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.credit_card),
+                label: "Cards",
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.more_horiz),
+                label: "More",
               ),
             ],
           ),
-        ),
-      ],
+
+          // Tombol check in/out di tengah
+          Positioned(
+            top: -30,
+            child: GestureDetector(
+              onTap: _toggleCheckIn,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                height: 70,
+                width: 70,
+                decoration: BoxDecoration(
+                  color: isCheckedIn ? Colors.red : themeColor,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: (isCheckedIn ? Colors.red : themeColor)
+                          .withOpacity(0.4),
+                      blurRadius: 10,
+                      spreadRadius: 3,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 3,
+                        ),
+                      )
+                    : Icon(
+                        isCheckedIn ? Icons.logout : Icons.login,
+                        color: Colors.white,
+                        size: 32,
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
