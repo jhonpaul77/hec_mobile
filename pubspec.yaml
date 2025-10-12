@@ -24,8 +24,12 @@ dependencies:
   provider: ^6.1.2          # state management sederhana
   image_picker: ^1.1.2
   permission_handler: ^11.3.0
+  get_storage: ^2.1.1
   # ===== Storage =====
   shared_preferences: ^2.2.2 # simpan data ringan (misal token login)
+   # 📍 Location packages
+  geolocator: ^11.0.0
+  geocoding: ^3.0.0
 
   # ===== Utils =====
   intl: ^0.19.0             # format tanggal, angka, currency

@@ -3,20 +3,19 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hec_mobile/data/config_service.dart';
 
+/// 🔐 UserService - Mengelola autentikasi dan data user
 class UserService {
   final ConfigService _configService = ConfigService();
 
   /// 🔹 Login ke Odoo via konektor Flask
-  /// ⚠️ PENTING: Server membaca credentials dari HEADERS, bukan query params!
   Future<Map<String, dynamic>> login(String username, String password) async {
     final serverUrl = await _configService.getServerUrl();
     final dbName = await _configService.getDatabaseName();
 
     print("🔐 Attempting login...");
-    print("🌍 Server URL: $serverUrl");
+    print("🌐 Server URL: $serverUrl");
     print("🗄️ DB Name: $dbName");
     print("👤 Username: $username");
-    print("🔑 Password: $password");
 
     if (serverUrl == null || dbName == null) {
       return {
@@ -26,11 +25,7 @@ class UserService {
     }
 
     try {
-      // ✅ SOLUSI: Kirim db, login, password sebagai HEADERS (seperti Postman)
-      final uri = Uri.parse("$serverUrl/odoo_connect");
-
-      print("📡 Request URL: $uri");
-      print("📡 Headers: db=$dbName, login=$username, password=$password");
+      final uri = Uri.parse("$serverUrl/hec_connect");
 
       final response = await http.get(
         uri,
@@ -39,76 +34,69 @@ class UserService {
           'login': username,
           'password': password,
         },
-      ).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          throw Exception('Request timeout');
-        },
-      );
+      ).timeout(const Duration(seconds: 10));
 
-      print("🔸 Response Code: ${response.statusCode}");
-      print("🔸 Response Body: ${response.body}");
-      print("🔸 Response Length: ${response.body.length}");
+      print("📥 Response Code: ${response.statusCode}");
+      print("📥 Response Body: ${response.body}");
 
       if (response.statusCode == 200) {
         final body = response.body.trim();
-        
-        // Cek apakah response HTML atau JSON
-        if (body.startsWith('<') || body.startsWith('<!')) {
-          print("⚠️ Server mengembalikan HTML, bukan JSON!");
-          
-          if (body.contains('wrong login credentials')) {
-            return {
-              "success": false,
-              "message": "Username atau password salah"
-            };
-          } else {
-            return {
-              "success": false,
-              "message": "Server mengembalikan HTML error"
-            };
-          }
-        }
 
-        try {
-          final data = jsonDecode(body);
-          print("✅ Parsed JSON: $data");
-
-          // ✅ Cek response dari server
-          if (data["Status"] == "auth successful") {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool("isLoggedIn", true);
-            await prefs.setString("username", data["User"] ?? username);
-            await prefs.setString("apiKey", data["api-key"] ?? "");
-
-            print("✅ Login successful!");
-            print("👤 User: ${data["User"]}");
-            print("🔑 API Key: ${data["api-key"]}");
-
-            return {
-              "success": true,
-              "message": "Login berhasil",
-              "user": data["User"],
-              "apiKey": data["api-key"]
-            };
-          } else {
-            return {
-              "success": false,
-              "message": "Login gagal: ${data['Status'] ?? 'Unknown'}"
-            };
-          }
-        } catch (e) {
-          print("❌ Error parsing JSON: $e");
+        if (body.startsWith('<')) {
           return {
             "success": false,
-            "message": "Response bukan JSON valid"
+            "message": "Server mengembalikan HTML error"
           };
         }
-      } else if (response.statusCode == 401 || response.statusCode == 403) {
-        return {
-          "success": false,
-          "message": "Username atau password salah"
-        };
+
+        final data = jsonDecode(body);
+        print("✅ Parsed JSON: $data");
+
+        if (data["Status"] == "auth successful") {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool("isLoggedIn", true);
+          await prefs.setString("username", data["User"] ?? username);
+          await prefs.setString("loginUsername", username);
+          await prefs.setString("apiKey", data["api-key"] ?? "");
+          await prefs.setString("password", password);
+
+          // ✅ Simpan user_id
+          if (data.containsKey("user_id") && data["user_id"] != null) {
+            await prefs.setInt("user_id", data["user_id"]);
+            print("🆔 User ID saved: ${data["user_id"]}");
+          }
+
+          // ✅ Simpan employee_id (bisa int, string, atau array [id, name])
+          if (data.containsKey("employee_id") && data["employee_id"] != null) {
+            final emp = data["employee_id"];
+
+            if (emp is int) {
+              await prefs.setInt("employee_id", emp);
+              print("👔 Employee ID saved (int): $emp");
+            } else if (emp is String) {
+              await prefs.setString("employee_id", emp);
+              print("👔 Employee ID saved (string): $emp");
+            } else if (emp is List && emp.length >= 2) {
+              // Format Odoo: [id, "Nama"]
+              await prefs.setInt("employee_id", emp[0]);
+              await prefs.setString("employee_name", emp[1]);
+              print("👔 Employee ID saved: ${emp[0]} (${emp[1]})");
+            }
+          }
+
+          print("✅ Login successful!");
+          return {
+            "success": true,
+            "message": "Login berhasil",
+            "user": data["User"],
+            "apiKey": data["api-key"]
+          };
+        } else {
+          return {
+            "success": false,
+            "message": "Login gagal: ${data['Status'] ?? 'Unknown'}"
+          };
+        }
       } else {
         return {
           "success": false,
@@ -116,100 +104,110 @@ class UserService {
         };
       }
     } catch (e) {
-      print("❌ Error: $e");
-      
-      String errorMessage;
-      if (e.toString().contains('timeout')) {
-        errorMessage = "Koneksi timeout. Periksa jaringan Anda.";
-      } else if (e.toString().contains('SocketException')) {
-        errorMessage = "Tidak dapat terhubung ke server. Periksa URL server.";
-      } else {
-        errorMessage = "Error: ${e.toString()}";
-      }
-      
-      return {
-        "success": false,
-        "message": errorMessage
-      };
+      print("❌ Error login: $e");
+      return {"success": false, "message": e.toString()};
     }
   }
 
-  /// 🔹 METODE ALTERNATIF: Login dengan POST body JSON
-  Future<Map<String, dynamic>> loginPost(String username, String password) async {
+  /// 🔹 Ambil data employee dari Odoo berdasarkan ID
+  Future<Map<String, dynamic>> getEmployeeData([dynamic customId]) async {
+    final prefs = await SharedPreferences.getInstance();
     final serverUrl = await _configService.getServerUrl();
-    final dbName = await _configService.getDatabaseName();
 
-    print("🔐 Attempting POST login...");
+    // ✅ Ambil employee_id bisa int atau string
+    final dynamic employeeId = customId ?? prefs.get("employee_id") ?? 1;
+    final loginUsername = prefs.getString("loginUsername") ?? "";
+    final password = prefs.getString("password") ?? "";
+    final apiKey = prefs.getString("apiKey") ?? "";
 
-    if (serverUrl == null || dbName == null) {
-      return {"success": false, "message": "Server belum diatur"};
+    if (serverUrl == null) {
+      throw Exception("Server URL belum diatur di konfigurasi.");
     }
 
-    try {
-      final uri = Uri.parse("$serverUrl/odoo_connect");
-      
-      final response = await http.post(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'db': dbName,
-          'login': username,
-          'password': password,
-        },
-        body: jsonEncode({
-          'db': dbName,
-          'login': username,
-          'password': password,
-        }),
-      ).timeout(const Duration(seconds: 10));
+    final url = Uri.parse("$serverUrl/send_request?model=hr.employee&Id=$employeeId");
 
-      print("🔸 POST Response Code: ${response.statusCode}");
-      print("🔸 POST Response Body: ${response.body}");
+    final headers = {
+      "Content-Type": "application/json",
+      "login": loginUsername,
+      "password": password,
+      "api-key": apiKey,
+    };
 
-      if (response.statusCode == 200 && !response.body.startsWith('<')) {
-        final data = jsonDecode(response.body);
-        
-        if (data["Status"] == "auth successful") {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool("isLoggedIn", true);
-          await prefs.setString("username", data["User"]);
-          await prefs.setString("apiKey", data["api-key"]);
+    final body = jsonEncode({
+      "fields": [
+        "barcode",
+        "mobile_phone",
+        "email",
+        "birthday",
+        "company_id",
+        "department_id",
+        "job_id",
+        "gender",
+        "marital"
+      ]
+    });
 
-          return {
-            "success": true,
-            "message": "Login berhasil",
-            "user": data["User"],
-            "apiKey": data["api-key"]
-          };
-        }
-      }
+    final request = http.Request('GET', url)
+      ..headers.addAll(headers)
+      ..body = body;
 
-      return {"success": false, "message": "POST login gagal"};
-    } catch (e) {
-      print("❌ POST Error: $e");
-      return {"success": false, "message": "POST Error: $e"};
+    final response = await request.send();
+    final responseBody = await response.stream.bytesToString();
+
+    print("📥 Employee Data Response: ${response.statusCode}");
+    print("📥 Body: $responseBody");
+
+    if (response.statusCode == 200) {
+      return jsonDecode(responseBody);
+    } else {
+      throw Exception("Server error (${response.statusCode}): $responseBody");
     }
   }
 
-  /// 🔹 Cek apakah user sudah login
+  /// ======== GETTER METHODS ========
+
   Future<bool> isLoggedIn() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool("isLoggedIn") ?? false;
   }
 
-  /// 🔹 Ambil data user dari SharedPreferences
   Future<String?> getUsername() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString("username");
   }
 
-  /// 🔹 Ambil API Key
+  Future<String?> getLoginUsername() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString("loginUsername");
+  }
+
+  /// ✅ Diperbaiki: sekarang bisa ambil int atau String
+  Future<dynamic> getEmployeeId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.get("employee_id");
+  }
+
+  /// ✅ Tambahan: ambil nama employee (kalau disimpan)
+  Future<String?> getEmployeeName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString("employee_name");
+  }
+
+  Future<int?> getUserId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt("user_id");
+  }
+
   Future<String?> getApiKey() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString("apiKey");
   }
 
-  /// 🔹 Logout
+  Future<String?> getPassword() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString("password");
+  }
+
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();

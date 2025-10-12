@@ -4,7 +4,7 @@ class ConfigService {
   static const _serverKey = "odoo_server_url";
   static const _dbNameKey = "odoo_db_name";
 
-  /// 🔹 Simpan alamat server Odoo
+  /// 🔹 Simpan alamat server Odoo 
   Future<void> setServerUrl(String url) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_serverKey, url);
