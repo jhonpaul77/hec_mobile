@@ -20,6 +20,9 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   bool _isLoading = true;
   String? _errorMessage;
   bool _hasNewMessage = false;
+  String? _loginUsername;
+  int? _userId;
+  int? _partnerId; // ✅ TAMBAHAN: simpan partner_id
 
   late TabController _tabController;
 
@@ -27,16 +30,22 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _loadAllChats();
+    _initUserAndLoadChats();
   }
 
-  /// 🔹 Helper aman agar nilai tidak menyebabkan error
-  String _safeString(dynamic val) {
-    if (val == null || val == false) return "";
-    return val.toString();
+  Future<void> _initUserAndLoadChats() async {
+    _loginUsername = await _userService.getLoginUsername();
+    _userId = await _userService.getUserId();
+    _partnerId = await _userService.getPartnerId(); // ✅ TAMBAHAN: ambil partner_id
+    
+    print("🆔 User ID loaded: $_userId (type: ${_userId.runtimeType})");
+    print("👤 Partner ID loaded: $_partnerId (type: ${_partnerId.runtimeType})");
+    
+    await _loadAllChats();
   }
 
-  /// 🔹 Format tanggal agar rapi
+  String _safe(dynamic val) => (val == null || val == false) ? '' : val.toString();
+
   String _formatTime(String? dateString) {
     if (dateString == null) return "";
     try {
@@ -47,7 +56,57 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     }
   }
 
-  /// 🔹 Ambil semua chat (direct + channel)
+  // ✅ PERBAIKAN: Cek berdasarkan partner_id
+  bool _isUserMember(Map<String, dynamic> chat) {
+    if (_partnerId == null) {
+      print("⚠️ partnerId is null");
+      return false;
+    }
+
+    final partners = chat["channel_partner_ids"]; // ✅ GANTI ke partner_ids
+    final chatName = chat["display_name"] ?? "Unknown";
+    
+    print("🔍 Checking membership for: $chatName");
+    print("   Partner ID: $_partnerId (${_partnerId.runtimeType})");
+    print("   Partners: $partners (${partners.runtimeType})");
+
+    if (partners == null) {
+      print("   ❌ Partners is null");
+      return false;
+    }
+
+    if (partners is List) {
+      print("   📋 Partners list: $partners");
+      
+      for (var i = 0; i < partners.length; i++) {
+        final p = partners[i];
+        print("      [$i] = $p (${p.runtimeType})");
+        
+        // Case 1: Direct integer comparison
+        if (p is int && p == _partnerId) {
+          print("   ✅ Match found (int): $p == $_partnerId");
+          return true;
+        }
+        
+        // Case 2: List format [id, name]
+        if (p is List && p.isNotEmpty) {
+          final partnerIdInList = p[0];
+          print("      -> Nested ID: $partnerIdInList (${partnerIdInList.runtimeType})");
+          if (partnerIdInList == _partnerId) {
+            print("   ✅ Match found (list): $partnerIdInList == $_partnerId");
+            return true;
+          }
+        }
+      }
+      
+      print("   ❌ No match found");
+      return false;
+    }
+
+    print("   ❌ Partners is not a List");
+    return false;
+  }
+
   Future<void> _loadAllChats() async {
     try {
       setState(() {
@@ -56,19 +115,37 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       });
 
       final allChats = await _chatService.getAllChats();
+      print("📦 Total chats fetched: ${allChats.length}");
+      print("═══════════════════════════════════════");
 
-      // 🔎 Pisahkan berdasarkan jenis channel
-      final directMessages = allChats
-          .where((c) => c["channel_type"] == "chat")
-          .toList();
-      final channels = allChats
-          .where((c) =>
-              c["channel_type"] != "chat" &&
-              (c["channel_type"] == "channel" ||
-               c["channel_type"] == "group"))
-          .toList();
+      // Filter Direct Messages
+      final directMessages = allChats.where((c) {
+        final isChat = c["channel_type"] == "chat";
+        if (!isChat) return false;
+        
+        print("\n💬 Processing DM: ${c['display_name']}");
+        final isMember = _isUserMember(c);
+        print("   Result: ${isMember ? '✅ INCLUDED' : '❌ EXCLUDED'}");
+        
+        return isMember;
+      }).toList();
 
-      // 🔁 Urutkan berdasarkan last_interest_dt terbaru
+      print("\n═══════════════════════════════════════");
+
+      // Filter Channels
+      final channels = allChats.where((c) {
+        final isChannel = c["channel_type"] == "channel" || c["channel_type"] == "group";
+        if (!isChannel) return false;
+        
+        print("\n📢 Processing Channel: ${c['display_name']}");
+        final isMember = _isUserMember(c);
+        print("   Result: ${isMember ? '✅ INCLUDED' : '❌ EXCLUDED'}");
+        
+        return isMember;
+      }).toList();
+
+      print("\n═══════════════════════════════════════");
+
       directMessages.sort((a, b) => _compareDate(b, a));
       channels.sort((a, b) => _compareDate(b, a));
 
@@ -78,11 +155,13 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
         _isLoading = false;
       });
 
-      // 🔔 Jika ada pesan baru dari server, tandai untuk notifikasi
-      if (mounted) {
-        _hasNewMessage = true;
-      }
+      print("✅ FINAL RESULTS:");
+      print("   Direct Messages: ${_directMessages.length}");
+      print("   Channels: ${_channels.length}");
+
+      _hasNewMessage = true;
     } catch (e) {
+      print("❌ Error loading chats: $e");
       setState(() {
         _errorMessage = e.toString();
         _isLoading = false;
@@ -90,24 +169,39 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
     }
   }
 
-  /// 🔹 Bantu urutkan tanggal (descending)
   int _compareDate(Map<String, dynamic> a, Map<String, dynamic> b) {
-  final ad = _safeString(a["last_interest_dt"]);
-  final bd = _safeString(b["last_interest_dt"]);
+    final ad = _safe(a["last_interest_dt"]);
+    final bd = _safe(b["last_interest_dt"]);
 
-  if (ad.isEmpty && bd.isEmpty) return 0;
-  if (ad.isEmpty) return 1;
-  if (bd.isEmpty) return -1;
+    if (ad.isEmpty && bd.isEmpty) return 0;
+    if (ad.isEmpty) return 1;
+    if (bd.isEmpty) return -1;
 
-  try {
-    return DateTime.parse(ad).compareTo(DateTime.parse(bd));
-  } catch (_) {
-    return 0;
+    try {
+      return DateTime.parse(ad).compareTo(DateTime.parse(bd));
+    } catch (_) {
+      return 0;
+    }
   }
-}
 
-  /// 🔹 Bangun daftar tampilan chat list
-  Widget _buildChatList(List<Map<String, dynamic>> chats) {
+  /// 🧠 Ambil nama lawan bicara (bukan user login)
+  String _getPartnerName(Map<String, dynamic> chat) {
+    String displayName = _safe(chat["display_name"]);
+
+    if (chat["channel_type"] == "chat" && displayName.contains(",")) {
+      final parts = displayName.split(",").map((e) => e.trim()).toList();
+      for (var name in parts) {
+        if (_loginUsername == null) continue;
+        if (!name.toLowerCase().contains(_loginUsername!.toLowerCase())) {
+          return name;
+        }
+      }
+    }
+
+    return displayName;
+  }
+
+  Widget _buildChatList(List<Map<String, dynamic>> chats, {bool isDirect = false}) {
     if (chats.isEmpty) {
       return const Center(
         child: Text(
@@ -121,11 +215,9 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
       itemCount: chats.length,
       itemBuilder: (context, index) {
         final chat = chats[index];
-        final name = _safeString(
-          chat["display_name"] ?? chat["name"] ?? "Tanpa Nama",
-        );
-        final desc = _safeString(chat["description"]);
-        final last = _formatTime(_safeString(chat["last_interest_dt"]));
+        final name = isDirect ? _getPartnerName(chat) : _safe(chat["display_name"]);
+        final desc = _safe(chat["description"]);
+        final last = _formatTime(_safe(chat["last_interest_dt"]));
         final members = chat["member_count"] ?? 1;
 
         return ListTile(
@@ -139,26 +231,16 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 ),
               ),
               if (_hasNewMessage && index == 0)
-                Positioned(
+                const Positioned(
                   right: 0,
                   top: 0,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
+                  child: CircleAvatar(radius: 5, backgroundColor: Colors.red),
                 ),
             ],
           ),
           title: Text(
             name,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
             desc.isNotEmpty ? desc : "Tidak ada deskripsi",
@@ -166,26 +248,9 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
           ),
-          trailing: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                last,
-                style: TextStyle(
-                  color: Colors.grey.shade500,
-                  fontSize: 11,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                "$members anggota",
-                style: TextStyle(
-                  color: Colors.grey.shade600,
-                  fontSize: 11,
-                ),
-              ),
-            ],
+          trailing: Text(
+            last,
+            style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
           ),
           onTap: () {
             Navigator.push(
@@ -194,7 +259,7 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
                 builder: (_) => ChatDetailPage(channel: chat),
               ),
             );
-            setState(() => _hasNewMessage = false); // hilangkan notif setelah dibuka
+            setState(() => _hasNewMessage = false);
           },
         );
       },
@@ -203,74 +268,69 @@ class _ChatPageState extends State<ChatPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FE),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF7B2CBF),
-        foregroundColor: Colors.white,
-        title: const Text(
-          "Messages",
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _loadAllChats,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          tabs: [
-            Tab(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.chat_bubble_outline, size: 18),
-                  const SizedBox(width: 6),
-                  const Text("Direct"),
-                  if (_hasNewMessage)
-                    const Padding(
-                      padding: EdgeInsets.only(left: 6.0),
-                      child: Icon(Icons.circle, color: Colors.red, size: 8),
-                    ),
-                ],
-              ),
-            ),
-            const Tab(
-              icon: Icon(Icons.groups_outlined, size: 18),
-              text: "Channels",
-            ),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF8F9FE),
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF7B2CBF),
+          foregroundColor: Colors.white,
+          title: const Text("Messages", style: TextStyle(fontWeight: FontWeight.bold)),
+          actions: [
+            IconButton(onPressed: _loadAllChats, icon: const Icon(Icons.refresh)),
           ],
-        ),
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF7B2CBF)),
-            )
-          : _errorMessage != null
-              ? Center(
-                  child: Text(
-                    "❌ $_errorMessage",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.redAccent),
-                  ),
-                )
-              : TabBarView(
-                  controller: _tabController,
+          bottom: TabBar(
+            controller: _tabController,
+            indicatorColor: Colors.white,
+            labelColor: Colors.white,
+            unselectedLabelColor: Colors.white70,
+            tabs: [
+              Tab(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    RefreshIndicator(
-                      onRefresh: _loadAllChats,
-                      child: _buildChatList(_directMessages),
-                    ),
-                    RefreshIndicator(
-                      onRefresh: _loadAllChats,
-                      child: _buildChatList(_channels),
-                    ),
+                    const Icon(Icons.chat_bubble_outline, size: 18),
+                    const SizedBox(width: 6),
+                    const Text("Direct"),
+                    if (_hasNewMessage)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 6.0),
+                        child: Icon(Icons.circle, color: Colors.red, size: 8),
+                      ),
                   ],
                 ),
+              ),
+              const Tab(
+                icon: Icon(Icons.groups_outlined, size: 18),
+                text: "Channels",
+              ),
+            ],
+          ),
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator(color: Color(0xFF7B2CBF)))
+            : _errorMessage != null
+                ? Center(
+                    child: Text(
+                      "❌ $_errorMessage",
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  )
+                : TabBarView(
+                    controller: _tabController,
+                    children: [
+                      RefreshIndicator(
+                        onRefresh: _loadAllChats,
+                        child: _buildChatList(_directMessages, isDirect: true),
+                      ),
+                      RefreshIndicator(
+                        onRefresh: _loadAllChats,
+                        child: _buildChatList(_channels),
+                      ),
+                    ],
+                  ),
+      ),
     );
   }
 }

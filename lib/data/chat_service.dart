@@ -7,7 +7,7 @@ class ChatService {
   final ConfigService _configService = ConfigService();
   final UserService _userService = UserService();
 
-  /// 🔹 Ambil semua chat: direct dan channel
+  /// 📹 Ambil semua chat: direct dan channel
   Future<List<Map<String, dynamic>>> getAllChats() async {
     try {
       final serverUrl = await _configService.getServerUrl();
@@ -34,7 +34,8 @@ class ChatService {
           "member_count",
           "last_interest_dt",
           "message_ids",
-          "image_128"
+          "image_128",
+          "channel_partner_ids" // ✅ GANTI: gunakan partner_ids, bukan member_ids
         ],
         "order": "last_interest_dt desc"
       });
