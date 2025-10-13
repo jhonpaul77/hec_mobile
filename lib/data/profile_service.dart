@@ -37,7 +37,7 @@ class ProfileService {
     };
 
     final body = jsonEncode({
-      "fields": ["name", "barcode", "birthday", "place_of_birth", "gender", "marital","mobile_phone", "work_email", "company_id","department_id","work_location_id", "work_phone"]
+      "fields": ["name", "image_1920", "barcode", "birthday", "place_of_birth", "gender", "marital","mobile_phone", "work_email", "company_id","department_id","work_location_id", "work_phone"]
     });
 
     print("📡 GET Profile Request:");

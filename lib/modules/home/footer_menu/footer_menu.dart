@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hec_mobile/data/attendance_service.dart';
-import 'package:hec_mobile/modules/home/footer_menu/chat_page.dart'; // ⬅️ pastikan path sesuai struktur project kamu
+import 'package:hec_mobile/modules/home/footer_menu/chat_page.dart';
+import 'package:hec_mobile/modules/menu/menu_page_all.dart'; // ⬅️ pastikan path sesuai folder kamu
 
 class FooterMenu extends StatefulWidget {
   final int currentIndex;
@@ -55,7 +56,6 @@ class _FooterMenuState extends State<FooterMenu> {
 
       setState(() => isCheckedIn = !isCheckedIn);
       widget.onAttendanceChanged?.call();
-
     } catch (e) {
       _showSnack("❌ Error: $e", Colors.red);
     } finally {
@@ -87,12 +87,18 @@ class _FooterMenuState extends State<FooterMenu> {
             currentIndex: widget.currentIndex,
             selectedItemColor: themeColor,
             unselectedItemColor: Colors.grey,
-            onTap: (index) {
-              // 🟣 Kalau klik tombol chat (index ke-3)
+            onTap: (index) async {
               if (index == 3) {
+                // 🟣 Chat menu
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const ChatPage()),
+                );
+              } else if (index == 4) {
+                // 🟡 More menu
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const MenuPageAll()),
                 );
               } else if (index != 2) {
                 widget.onTap(index);
