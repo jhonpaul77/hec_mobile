@@ -66,7 +66,18 @@ class UserService {
             print("🆔 User ID saved: ${data["user_id"]}");
           }
 
-          // ✅ Simpan employee_id (bisa int, string, atau array [id, name])
+          // ✅ Simpan partner_id dan partner_name
+          if (data.containsKey("partner_id") && data["partner_id"] != null) {
+            await prefs.setInt("partner_id", data["partner_id"]);
+            print("👤 Partner ID saved: ${data["partner_id"]}");
+          }
+          
+          if (data.containsKey("partner_name") && data["partner_name"] != null) {
+            await prefs.setString("partner_name", data["partner_name"]);
+            print("👤 Partner Name saved: ${data["partner_name"]}");
+          }
+
+          // ✅ Simpan employee_id dan employee_name
           if (data.containsKey("employee_id") && data["employee_id"] != null) {
             final emp = data["employee_id"];
 
@@ -77,11 +88,17 @@ class UserService {
               await prefs.setString("employee_id", emp);
               print("👔 Employee ID saved (string): $emp");
             } else if (emp is List && emp.length >= 2) {
-              // Format Odoo: [id, "Nama"]
+              // Format Odoo array: [id, "Nama"]
               await prefs.setInt("employee_id", emp[0]);
               await prefs.setString("employee_name", emp[1]);
               print("👔 Employee ID saved: ${emp[0]} (${emp[1]})");
             }
+          }
+
+          // ✅ Simpan employee_name (jika ada sebagai field terpisah)
+          if (data.containsKey("employee_name") && data["employee_name"] != null) {
+            await prefs.setString("employee_name", data["employee_name"]);
+            print("👔 Employee Name saved: ${data["employee_name"]}");
           }
 
           print("✅ Login successful!");
@@ -181,21 +198,34 @@ class UserService {
     return prefs.getString("loginUsername");
   }
 
-  /// ✅ Diperbaiki: sekarang bisa ambil int atau String
+  /// ✅ Ambil employee_id (bisa int atau String)
   Future<dynamic> getEmployeeId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.get("employee_id");
   }
 
-  /// ✅ Tambahan: ambil nama employee (kalau disimpan)
+  /// ✅ Ambil nama employee
   Future<String?> getEmployeeName() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString("employee_name");
   }
 
+  /// ✅ Ambil user_id
   Future<int?> getUserId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt("user_id");
+  }
+
+  /// ✅ Ambil partner_id
+  Future<int?> getPartnerId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt("partner_id");
+  }
+
+  /// ✅ Ambil partner_name
+  Future<String?> getPartnerName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString("partner_name");
   }
 
   Future<String?> getApiKey() async {
