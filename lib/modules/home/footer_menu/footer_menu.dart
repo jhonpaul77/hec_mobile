@@ -134,7 +134,7 @@ class _FooterMenuState extends State<FooterMenu> {
                 ),
                 child: isLoading
                     ? const Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))
-                    : Icon(isCheckedIn ? Icons.logout : Icons.login, color: Colors.white, size: 32),
+                    : Icon(isCheckedIn ? Icons.fingerprint_outlined: Icons.fingerprint, color: Colors.white, size: 32),
               ),
             ),
           ),

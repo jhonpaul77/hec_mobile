@@ -1,6 +1,16 @@
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'widgets/profile_header.dart';
+import 'widgets/profile_personal_info.dart';
+import 'widgets/profile_work_info.dart';
+import 'widgets/profile_action_buttons.dart';
+
 import 'package:hec_mobile/data/profile_service.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -10,51 +20,205 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _ProfilePageState extends State<ProfilePage> with SingleTickerProviderStateMixin {
   Map<String, dynamic>? userData;
   bool loading = true;
   String? error;
 
+  File? _localImageFile;
+  bool _imageLoading = false;
+
+  late AnimationController _animController;
+  late Animation<double> _fadeAnim;
+
+  static const String _kLocalImageKey = 'local_profile_image_path';
+
   @override
   void initState() {
     super.initState();
+
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
+    _animController.forward();
+
+    _loadLocalImage();
     _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadProfile() async {
     try {
       final data = await ProfileService().getProfileData();
-
+      if (!mounted) return;
       setState(() {
-        userData = data["records"] != null && data["records"].isNotEmpty
-            ? data["records"][0]
-            : data;
+        userData = data["records"] != null && data["records"].isNotEmpty ? data["records"][0] : data;
         loading = false;
       });
-
-      print("✅ Profil berhasil dimuat: $userData");
+      debugPrint('✅ Profil berhasil dimuat: $userData');
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         error = e.toString();
         loading = false;
       });
-      print("❌ Error loading profile: $e");
+      debugPrint('❌ Error loading profile: $e');
+    }
+  }
+
+  Future<void> _loadLocalImage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final path = prefs.getString(_kLocalImageKey);
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) {
+          setState(() {
+            _localImageFile = file;
+          });
+        } else {
+          await prefs.remove(_kLocalImageKey);
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Gagal load local image: $e');
+    }
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (picked == null) return;
+
+      setState(() => _imageLoading = true);
+
+      final bytes = await picked.readAsBytes();
+      final dir = await getApplicationDocumentsDirectory();
+      final fileName = 'profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final savedFile = File('${dir.path}/$fileName');
+      await savedFile.writeAsBytes(bytes, flush: true);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLocalImageKey, savedFile.path);
+
+      if (!mounted) return;
+      setState(() {
+        _localImageFile = savedFile;
+        _imageLoading = false;
+      });
+
+      debugPrint('✅ Profile image saved local: ${savedFile.path}');
+    } catch (e) {
+      if (mounted) setState(() => _imageLoading = false);
+      debugPrint('❌ Error pick/save image: $e');
+    }
+  }
+
+  void _onEditProfile() {
+    // placeholder: navigate to edit profile
+    // Navigator.of(context).pushNamed('/profile/edit', arguments: userData);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Edit Profile tapped')));
+  }
+
+  void _onChangePassword() {
+    // placeholder: navigate to change password
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Change Password tapped')));
+  }
+
+  void _onLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Yakin ingin keluar dari akun?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Batal')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Logout')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      // lakukan proses logout (bersihkan token, navigasi ke login, dsb.)
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Logged out')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Modern Scroll Soft: header + slightly overlapping cards with soft spacing
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FE),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-              ? _buildError()
-              : _buildProfileContent(),
+      body: SafeArea(
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : error != null
+                ? _buildErrorView()
+                : CustomScrollView(
+                    slivers: [
+                      // Header (full, with gradient + bubbles)
+                      SliverToBoxAdapter(
+                        child: ProfileHeader(
+                          userData: userData,
+                          localImageFile: _localImageFile,
+                          isImageLoading: _imageLoading,
+                          fadeAnimation: _fadeAnim,
+                          onImagePick: _pickImage,
+                        ),
+                      ),
+
+                      // Content (cards) - overlap a bit to create modern effect
+                      SliverToBoxAdapter(
+                        child: Transform.translate(
+                          offset: const Offset(0, -24),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Personal info
+                                ProfilePersonalInfo(userData: userData),
+                                const SizedBox(height: 12),
+
+                                // Work info
+                                ProfileWorkInfo(userData: userData),
+                                const SizedBox(height: 16),
+
+                                // Action buttons card container (white background)
+                                Card(
+                                  margin: const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  elevation: 4,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: ProfileActionButtons(
+                                      onEditProfile: _onEditProfile,
+                                      onChangePassword: _onChangePassword,
+                                      onLogout: _onLogout,
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(height: 40),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+      ),
     );
   }
 
-  Widget _buildError() {
+  Widget _buildErrorView() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -63,389 +227,41 @@ class _ProfilePageState extends State<ProfilePage> {
           children: [
             Container(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.error_outline,
-                  size: 64, color: Colors.red.shade400),
+              decoration: BoxDecoration(color: Colors.red.shade50, shape: BoxShape.circle),
+              child: Icon(Icons.error_outline, size: 64, color: Colors.red.shade400),
             ),
             const SizedBox(height: 24),
             Text(
               "Gagal Memuat Profil",
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey.shade800,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey.shade800),
             ),
             const SizedBox(height: 8),
             Text(
-              error!,
+              error ?? '-',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 24),
             ElevatedButton.icon(
-              onPressed: _loadProfile,
+              onPressed: () {
+                setState(() {
+                  loading = true;
+                  error = null;
+                });
+                _loadProfile();
+              },
               icon: const Icon(Icons.refresh),
               label: const Text("Coba Lagi"),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.purple,
+                backgroundColor: const Color(0xFF7B2CBF),
                 foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildProfileContent() {
-    return CustomScrollView(
-      slivers: [
-        // 🔹 Bagian header (foto + nama + email)
-        SliverAppBar(
-          expandedHeight: 280,
-          pinned: true,
-          elevation: 0,
-          backgroundColor: Colors.purple,
-          flexibleSpace: FlexibleSpaceBar(
-            background: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF7B2CBF),
-                    Color(0xFF9D4EDD),
-                    Color(0xFFC77DFF),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: SafeArea(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 40),
-                    Hero(
-                      tag: 'profile_avatar',
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.2),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.white.withOpacity(0.8),
-                                Colors.white.withOpacity(0.4),
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: CircleAvatar(
-                            radius: 55,
-                            backgroundColor: Colors.white,
-                            backgroundImage:
-                                _decodeBase64Image(userData?["avatar_128"]), // ✅ pakai helper
-                            child: (userData?["avatar_128"] == null ||
-                                    userData!["avatar_128"]
-                                        .toString()
-                                        .isEmpty)
-                                ? Text(
-                                    _getInitials(userData?["name"] ?? ""),
-                                    style: const TextStyle(
-                                      fontSize: 36,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF7B2CBF),
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      userData?["name"] ?? "Tidak ada nama",
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.25),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.3),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.email_outlined,
-                              size: 16, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Text(
-                            userData?["work_email"] ?? "-",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // 🔹 Konten bawah
-        SliverToBoxAdapter(
-          child: Transform.translate(
-            offset: const Offset(0, -20),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  _buildSectionCard(
-                    title: "Informasi Pribadi",
-                    icon: Icons.person_outline,
-                    color: const Color(0xFF7B2CBF),
-                    children: [
-                      _InfoRow(Icons.badge_outlined, "Nama",
-                          userData?["name"] ?? "-"),
-                      _InfoRow(Icons.credit_card_outlined, "NIK / Barcode",
-                          userData?["barcode"] ?? "-"),
-                      _InfoRow(Icons.cake_outlined, "Tanggal Lahir",
-                          _formatDate(userData?["birthday"])),
-                      _InfoRow(Icons.wc_outlined, "Jenis Kelamin",
-                          _parseGender(userData?["gender"])),
-                      _InfoRow(Icons.favorite_outline, "Status Pernikahan",
-                          _parseMarital(userData?["marital"])),
-                      _InfoRow(Icons.phone_android_outlined, "No. HP",
-                          userData?["mobile_phone"] ?? "-"),
-                      _InfoRow(Icons.alternate_email, "Email",
-                          userData?["work_email"] ?? "-", isLast: true),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _buildSectionCard(
-                    title: "Informasi Pekerjaan",
-                    icon: Icons.work_outline,
-                    color: const Color(0xFF9D4EDD),
-                    children: [
-                      _InfoRow(Icons.business_outlined, "Perusahaan",
-                          _parseField(userData?["company_id"])),
-                      _InfoRow(Icons.account_tree_outlined, "Departemen",
-                          _parseField(userData?["department_id"])),
-                      _InfoRow(Icons.location_on_outlined, "Lokasi Kerja",
-                          _parseField(userData?["work_location_id"])),
-                      _InfoRow(Icons.phone_outlined, "Telepon Kantor",
-                          userData?["work_phone"] ?? "-", isLast: true),
-                    ],
-                  ),
-                  const SizedBox(height: 32),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ✅ Helper untuk decode avatar_128 safely
-  ImageProvider? _decodeBase64Image(dynamic base64String) {
-    try {
-      if (base64String == null || base64String == "" || base64String == false) {
-        return null;
-      }
-      String cleanBase64 =
-          base64String.toString().replaceAll('\n', '').replaceAll('\r', '');
-      while (cleanBase64.length % 4 != 0) {
-        cleanBase64 += '=';
-      }
-      final bytes = base64Decode(cleanBase64);
-      return MemoryImage(bytes);
-    } catch (e) {
-      debugPrint("⚠️ Gagal decode avatar_128: $e");
-      return null;
-    }
-  }
-
-  Widget _buildSectionCard({
-    required String title,
-    required IconData icon,
-    required Color color,
-    required List<Widget> children,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: color.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, color: color, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey.shade800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  String _getInitials(String name) {
-    if (name.isEmpty) return "?";
-    List<String> parts = name.trim().split(" ");
-    return parts.length > 1
-        ? (parts[0][0] + parts.last[0]).toUpperCase()
-        : parts[0][0].toUpperCase();
-  }
-
-  String _parseField(dynamic field) {
-    if (field == null || field == false) return "-";
-    if (field is List && field.length > 1) return field[1].toString();
-    return field.toString();
-  }
-
-  String _parseGender(dynamic gender) {
-    if (gender == "male") return "Laki-laki";
-    if (gender == "female") return "Perempuan";
-    return "-";
-  }
-
-  String _parseMarital(dynamic status) {
-    switch (status) {
-      case "single":
-        return "Lajang";
-      case "married":
-        return "Menikah";
-      case "widower":
-        return "Duda";
-      case "widow":
-        return "Janda";
-      default:
-        return "-";
-    }
-  }
-
-  String _formatDate(dynamic dateString) {
-    if (dateString == null || dateString == false) return "-";
-    try {
-      final date = DateTime.parse(dateString);
-      return DateFormat("d MMMM y", "id_ID").format(date);
-    } catch (_) {
-      return dateString.toString();
-    }
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String value;
-  final bool isLast;
-
-  const _InfoRow(this.icon, this.title, this.value, {this.isLast = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8F9FE),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: const Color(0xFF7B2CBF), size: 20),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: TextStyle(
-                            color: Colors.grey.shade500,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500)),
-                    const SizedBox(height: 4),
-                    Text(value,
-                        style: TextStyle(
-                            color: Colors.grey.shade800,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (!isLast)
-          Divider(height: 1, indent: 68, endIndent: 20, color: Colors.grey.shade200),
-      ],
     );
   }
 }

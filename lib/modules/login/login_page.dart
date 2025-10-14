@@ -77,7 +77,7 @@ class _LoginPageState extends State<LoginPage> {
                   height: 60,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF7B2CBF), Color(0xFF9D4EDD)],
+                      colors: [Color(0xFF256D2F), Color(0xFF4CAF50)],
                     ),
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -208,7 +208,7 @@ class _LoginPageState extends State<LoginPage> {
                           }
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF7B2CBF),
+                          backgroundColor: const Color(0xFF256D2F),
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
@@ -320,7 +320,7 @@ class _LoginPageState extends State<LoginPage> {
                     ],
                   ),
                   child: IconButton(
-                    icon: const Icon(Icons.settings_outlined, color: Color(0xFF7B2CBF), size: 24),
+                    icon: const Icon(Icons.settings_outlined, color: Color(0xFF256D2F), size: 24),
                     onPressed: _showServerDialog,
                   ),
                 ),
@@ -371,7 +371,7 @@ class _LoginPageState extends State<LoginPage> {
       decoration: BoxDecoration(
         gradient: _currentPage == index 
             ? const LinearGradient(
-                colors: [Color(0xFF7B2CBF), Color(0xFF9D4EDD)],
+                colors: [Color(0xFF256D2F), Color(0xFF4CAF50)],
               )
             : null,
         color: _currentPage != index ? Colors.grey.shade300 : null,
@@ -432,12 +432,12 @@ class _LoginPageState extends State<LoginPage> {
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF7B2CBF), Color(0xFF9D4EDD)],
+                      colors: [Color(0xFF256D2F), Color(0xFF4CAF50)],
                     ),
                     borderRadius: BorderRadius.circular(16),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF7B2CBF).withOpacity(0.3),
+                        color: const Color(0xFF256D2F).withOpacity(0.3),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -451,7 +451,7 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 const SizedBox(width: 16),
                 const Text(
-                  "HEC",
+                  "Absen Pintar",
                   style: TextStyle(
                     fontSize: 36,
                     fontWeight: FontWeight.bold,
@@ -483,12 +483,12 @@ class _LoginPageState extends State<LoginPage> {
               height: 56,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF7B2CBF), Color(0xFF9D4EDD)],
+                  colors: [Color(0xFF256D2F), Color(0xFF4CAF50)],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF7B2CBF).withOpacity(0.3),
+                    color: const Color(0xFF256D2F).withOpacity(0.3),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
@@ -683,12 +683,12 @@ class _LoginPageState extends State<LoginPage> {
                     height: 56,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF7B2CBF), Color(0xFF9D4EDD)],
+                        colors: [Color(0xFF256D2F), Color(0xFF4CAF50)],
                       ),
                       borderRadius: BorderRadius.circular(16),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF7B2CBF).withOpacity(0.3),
+                          color: const Color(0xFF256D2F).withOpacity(0.3),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),

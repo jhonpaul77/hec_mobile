@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'modules/splash/splash_screen.dart';
 import 'modules/login/login_page.dart';
 import 'modules/home/home_page.dart';
-import 'modules/profile/profile_page.dart'; // 🔹 Import ProfilePage
-import 'data/session_service.dart';
-import 'package:intl/date_symbol_data_local.dart';
+import 'modules/profile/profile_page.dart';
 
 void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
   runApp(const MyApp());
 }
@@ -13,69 +14,23 @@ void main() async {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  Future<Widget> _getStartPage() async {
-    final session = SessionService();
-    final loggedIn = await session.isLoggedIn();
-    if (loggedIn) {
-      return const HomePage();
-    } else {
-      return const LoginPage();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: "HEC Mobile",
       theme: ThemeData(
-        primarySwatch: Colors.purple,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6A1B9A),
+          seedColor: const Color(0xFF256D2F),
         ),
+        useMaterial3: true,
       ),
-      
-      // 🔹 Tambahkan routes di sini
+      home: const SplashScreen(),
       routes: {
         '/login': (context) => const LoginPage(),
         '/home': (context) => const HomePage(),
-        '/profile': (context) => const ProfilePage(), // 🔹 Route untuk profile
+        '/profile': (context) => const ProfilePage(),
       },
-      
-      // 🔹 Gunakan onGenerateRoute untuk handle route yang tidak ada
-      onGenerateRoute: (settings) {
-        // Log untuk debugging
-        print("🔄 Navigating to: ${settings.name}");
-        
-        switch (settings.name) {
-          case '/profile':
-            return MaterialPageRoute(
-              builder: (context) => const ProfilePage(),
-            );
-          case '/home':
-            return MaterialPageRoute(
-              builder: (context) => const HomePage(),
-            );
-          case '/login':
-            return MaterialPageRoute(
-              builder: (context) => const LoginPage(),
-            );
-          default:
-            return null;
-        }
-      },
-      
-      home: FutureBuilder<Widget>(
-        future: _getStartPage(),
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          return snapshot.data!;
-        },
-      ),
     );
   }
 }
